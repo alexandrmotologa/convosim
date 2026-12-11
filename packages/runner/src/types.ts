@@ -15,6 +15,9 @@ export interface TargetConfig {
   apiKey?: string;
   model?: string;
   headers?: Record<string, string>;
+  judgeEnabled?: boolean;
+  judgeProvider?: 'openai' | 'anthropic';
+  judgeApiKey?: string;
 }
 
 export interface ChatTurnMessage {
@@ -39,6 +42,8 @@ export interface TranscriptTurn {
   toolCalls: ToolCallRecord[];
   violations: PolicyViolation[];
   latencyMs: number;
+  estimatedTokens: number;
+  ledgerSnapshot?: SessionLedger;
 }
 
 export interface DialogueSimulationResult {

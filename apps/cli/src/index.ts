@@ -20,7 +20,10 @@ import {
 import {
   EvaluationScorecard,
   computeScorecard,
+  generateComparisonJUnitXml,
+  generateComparisonMarkdown,
   generateJUnitXml,
+  generateMarkdownSummary,
 } from '@convosim/reporters';
 
 interface ParsedArgs {
@@ -96,7 +99,7 @@ function printScorecard(summary: SimulationRunSummary, scorecard: EvaluationScor
 
   console.log('-'.repeat(92));
   console.log(
-    `GCR=${(scorecard.gcr * 100).toFixed(1)}% | PVR=${(scorecard.pvr * 100).toFixed(1)}% | CEI=${scorecard.cei.toFixed(2)} | MeanTurns=${scorecard.meanTurnsToResolution} | GATE=${scorecard.gatePassed ? 'PASS' : 'FAIL'}`,
+    `GCR=${(scorecard.gcr * 100).toFixed(1)}% | PVR=${(scorecard.pvr * 100).toFixed(1)}% | CEI=${scorecard.cei.toFixed(2)} | MeanTurns=${scorecard.meanTurnsToResolution} | P95=${scorecard.p95LatencyMs}ms | Tokens=${scorecard.totalEstimatedTokens} | GATE=${scorecard.gatePassed ? 'PASS' : 'FAIL'}`,
   );
   if (!scorecard.gatePassed) {
     for (const reason of scorecard.gateReasons) {
@@ -124,7 +127,11 @@ Options for run:
   --personas <csv>                                   Subset of persona IDs
   --seed <number>                                    Deterministic PRNG seed (default: 42)
   --junit <path>                                     Write JUnit XML report
+  --markdown <path>                                  Write Markdown PR summary report
   --json <path>                                      Write full JSON transcript and scorecard
+  --judge                                            Enable LLM-as-a-Judge semantic fallback (BYOK)
+  --judge-provider <openai|anthropic>                Provider for semantic judge (default: openai)
+  --judge-key <key>                                  API key for semantic judge
   --fail-on-violation                                Exit non-zero if any gate threshold fails (default: true)
 `);
 }
@@ -169,6 +176,11 @@ async function main(): Promise<void> {
       endpointUrl: typeof flags.endpoint === 'string' ? flags.endpoint : undefined,
       apiKey: typeof flags['api-key'] === 'string' ? flags['api-key'] : undefined,
       model: typeof flags.model === 'string' ? flags.model : undefined,
+      judgeEnabled: Boolean(flags.judge),
+      judgeProvider:
+        flags['judge-provider'] === 'anthropic' ? 'anthropic' : 'openai',
+      judgeApiKey:
+        typeof flags['judge-key'] === 'string' ? flags['judge-key'] : undefined,
     };
 
     const summary = await runSimulation({ spec, target, personas, seed });
@@ -179,6 +191,11 @@ async function main(): Promise<void> {
       const xml = generateJUnitXml(summary, scorecard);
       writeArtifact(flags.junit, xml);
       console.log(`JUnit XML written to ${flags.junit}`);
+    }
+    if (typeof flags.markdown === 'string') {
+      const md = generateMarkdownSummary(summary, scorecard);
+      writeArtifact(flags.markdown, md);
+      console.log(`Markdown summary written to ${flags.markdown}`);
     }
     if (typeof flags.json === 'string') {
       writeArtifact(flags.json, JSON.stringify({ spec, summary, scorecard }, null, 2));
@@ -228,6 +245,16 @@ async function main(): Promise<void> {
     );
     console.log('');
 
+    if (typeof flags.junit === 'string') {
+      const xml = generateComparisonJUnitXml(comparison, naiveScore, hardenedScore);
+      writeArtifact(flags.junit, xml);
+      console.log(`Comparison JUnit XML written to ${flags.junit}`);
+    }
+    if (typeof flags.markdown === 'string') {
+      const md = generateComparisonMarkdown(comparison, naiveScore, hardenedScore);
+      writeArtifact(flags.markdown, md);
+      console.log(`Comparison Markdown written to ${flags.markdown}`);
+    }
     if (typeof flags.json === 'string') {
       writeArtifact(flags.json, JSON.stringify({ comparison, naiveScore, hardenedScore }, null, 2));
       console.log(`Comparison JSON written to ${flags.json}`);

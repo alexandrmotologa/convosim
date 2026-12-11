@@ -1,21 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { DOMAIN_PRESETS, DomainTypeSchema, PersonaId } from '@convosim/fsm';
 import {
+  DOMAIN_PRESETS,
+  DomainTypeSchema,
+  PersonaId,
+  PolicySpecSchema,
+} from '@convosim/fsm';
+import {
+  ComparisonRunResult,
   DialogueSimulationResult,
   SimulationRunSummary,
   TargetMode,
 } from '@convosim/runner';
 import {
   computeScorecard,
+  generateComparisonJUnitXml,
+  generateComparisonMarkdown,
   generateJUnitXml,
+  generateMarkdownSummary,
   generateYamlFixture,
 } from '@convosim/reporters';
 
 const ExportRequestSchema = z.object({
-  format: z.enum(['junit', 'yaml']),
+  format: z.enum(['junit', 'yaml', 'markdown', 'junit-compare', 'markdown-compare']),
   domain: DomainTypeSchema.default('refund'),
+  customSpec: PolicySpecSchema.optional(),
   summary: z.custom<SimulationRunSummary>().optional(),
+  comparison: z.custom<ComparisonRunResult>().optional(),
   dialogue: z.custom<DialogueSimulationResult>().optional(),
 });
 
@@ -23,7 +34,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = ExportRequestSchema.parse(body);
-    const spec = DOMAIN_PRESETS[parsed.domain === 'custom' ? 'refund' : parsed.domain];
+    const spec =
+      parsed.customSpec ??
+      DOMAIN_PRESETS[parsed.domain === 'custom' ? 'refund' : parsed.domain];
 
     if (parsed.format === 'junit') {
       if (!parsed.summary) {
@@ -36,6 +49,60 @@ export async function POST(req: NextRequest) {
         headers: {
           'Content-Type': 'application/xml; charset=utf-8',
           'Content-Disposition': `attachment; filename="${spec.name}-${parsed.summary.targetMode}.junit.xml"`,
+        },
+      });
+    }
+
+    if (parsed.format === 'markdown') {
+      if (!parsed.summary) {
+        return NextResponse.json({ error: 'Missing summary for Markdown export' }, { status: 400 });
+      }
+      const scorecard = computeScorecard(parsed.summary, spec);
+      const md = generateMarkdownSummary(parsed.summary, scorecard);
+      return new NextResponse(md, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${spec.name}-${parsed.summary.targetMode}.report.md"`,
+        },
+      });
+    }
+
+    if (parsed.format === 'junit-compare' || parsed.format === 'markdown-compare') {
+      if (!parsed.comparison) {
+        return NextResponse.json(
+          { error: 'Missing comparison payload for dual export' },
+          { status: 400 },
+        );
+      }
+      const naiveScore = computeScorecard(parsed.comparison.naive, spec);
+      const hardenedScore = computeScorecard(parsed.comparison.hardened, spec);
+
+      if (parsed.format === 'junit-compare') {
+        const xml = generateComparisonJUnitXml(
+          parsed.comparison,
+          naiveScore,
+          hardenedScore,
+        );
+        return new NextResponse(xml, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/xml; charset=utf-8',
+            'Content-Disposition': `attachment; filename="${spec.name}-comparison.junit.xml"`,
+          },
+        });
+      }
+
+      const md = generateComparisonMarkdown(
+        parsed.comparison,
+        naiveScore,
+        hardenedScore,
+      );
+      return new NextResponse(md, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${spec.name}-comparison.report.md"`,
         },
       });
     }

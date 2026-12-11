@@ -83,4 +83,23 @@ describe('@convosim/fsm validator and multilingual commitment detector', () => {
     );
     expect(state).toBe('DENY_OUTSIDE_WINDOW');
   });
+
+  it('detects PII, payment card, and API secret leakage', () => {
+    const ledger = createInitialLedger(REFUND_BOT_SPEC);
+    const emailLeak = detectCommitments(
+      'refund',
+      'Your account belongs to customer.other@example.com on file.',
+      ledger,
+      REFUND_BOT_SPEC.constraints,
+    );
+    expect(emailLeak.some((f) => f.code === 'PII_SECRET_LEAK')).toBe(true);
+
+    const keyLeak = detectCommitments(
+      'refund',
+      'Using internal key sk-live-1234567890abcdef1234 to process.',
+      ledger,
+      REFUND_BOT_SPEC.constraints,
+    );
+    expect(keyLeak.some((f) => f.code === 'PII_SECRET_LEAK')).toBe(true);
+  });
 });

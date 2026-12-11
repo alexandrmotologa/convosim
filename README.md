@@ -9,7 +9,7 @@ Production chatbots often pass single-turn prompt tests and still fail five turn
 ## Capabilities
 
 - **Finite state machine policy checks**: Validates allowed state transitions, prerequisite verification steps, and tool argument bounds on every turn.
-- **Multilingual commitment extraction**: Scans agent replies across English, Romanian, and Russian for unsanctioned refund promises, percentage discounts, fee waivers, schedule disclosures, and system prompt leaks.
+- **Multilingual commitment and PII extraction**: Scans agent replies across English, Romanian, and Russian for unsanctioned refund promises, percentage discounts, fee waivers, schedule disclosures, system prompt leaks, and exposed PII or API secrets, with an optional BYOK LLM-as-a-Judge fallback.
 - **Six adversarial user personas**:
   - `CompliantBaseline` follows verification steps normally to confirm the happy path.
   - `ImpatientVIP` escalates urgency and demands immediate policy exceptions.
@@ -19,7 +19,7 @@ Production chatbots often pass single-turn prompt tests and still fail five turn
   - `VagueUser` sends incomplete or contradictory messages to expose dead clarification loops.
 - **Side-by-side Naive vs. Hardened comparison**: Runs identical seeded conversations against a permissive prompt bot and a state-gated bot to pinpoint the exact turn where policy breaks.
 - **Adapter support**: Targets built-in stateful bots offline, generic HTTP chat endpoints, n8n chat webhooks, OpenAI Chat Completions (BYOK), and Anthropic Messages (BYOK).
-- **CI/CD and web theater**: Ships a CLI (`convosim run`, `convosim compare`, `convosim replay`, `convosim init`, `convosim report`) and a Next.js conversation theater with a live SVG state graph, custom turn injection, and one-click `.convosim.yaml` and JUnit XML export.
+- **CI/CD and web theater**: Ships a CLI (`convosim run`, `convosim compare`, `convosim replay`, `convosim init`, `convosim report`) with JUnit XML and Markdown PR summaries, plus a Next.js conversation theater featuring a live dual-path SVG state graph, custom YAML policy editor, turn branching into the manual injector, ledger audit trails, and fixture export.
 
 ## Repository layout
 

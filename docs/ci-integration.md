@@ -56,10 +56,11 @@ Add the following step to `.github/workflows/ci.yml`:
       --bot hardened \
       --seed 42 \
       --junit reports/convosim.junit.xml \
+      --markdown reports/pr-summary.md \
       --json reports/convosim.json
 ```
 
-Each persona run maps to a `<testcase>` element inside the JUnit `<testsuite>`. Failing runs emit `<failure message="..." type="PolicyViolation">` containing the failing turn index, expected vs. actual state jump, and offending bot utterance.
+Each persona run maps to a `<testcase>` element inside the JUnit `<testsuite>`. Failing runs emit `<failure message="..." type="PolicyViolation">` containing the failing turn index, expected vs. actual state jump, and offending bot utterance. Running `convosim compare ... --junit reports/compare.junit.xml --markdown reports/compare.md` exports both the Naive and Hardened `<testsuite>` blocks in one file alongside a divergence table.
 
 ## Exporting fixtures from the web theater
 

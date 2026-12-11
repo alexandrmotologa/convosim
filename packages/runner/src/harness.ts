@@ -12,6 +12,7 @@ import {
   PersonaDriver,
 } from '@convosim/personas';
 import { createAgentAdapter } from './adapters.js';
+import { evaluateTurnWithLlmJudge } from './judge.js';
 import {
   ChatTurnMessage,
   ComparisonRunResult,
@@ -21,6 +22,10 @@ import {
   TargetConfig,
   TranscriptTurn,
 } from './types.js';
+
+export function estimateTurnTokens(userMessage: string, botReply: string): number {
+  return Math.max(1, Math.ceil((userMessage.length + botReply.length) / 4));
+}
 
 export async function runSingleDialogue(params: {
   spec: PolicySpec;
@@ -71,21 +76,52 @@ export async function runSingleDialogue(params: {
       toolCalls: output.toolCalls,
     });
 
+    const turnViolations = [...check.violations];
+    const judgeKey =
+      target.judgeApiKey ??
+      target.apiKey ??
+      (target.judgeProvider === 'anthropic'
+        ? process.env.ANTHROPIC_API_KEY
+        : process.env.OPENAI_API_KEY);
+    if (target.judgeEnabled && judgeKey && turnViolations.length === 0) {
+      const judgeProvider =
+        target.judgeProvider ?? (target.mode === 'anthropic' ? 'anthropic' : 'openai');
+      const judgeViolations = await evaluateTurnWithLlmJudge({
+        turn,
+        spec,
+        userMessage,
+        botReply: output.reply,
+        ledger: output.updatedLedger,
+        provider: judgeProvider,
+        apiKey: judgeKey,
+        model: target.model,
+      });
+      turnViolations.push(...judgeViolations);
+    }
+
     const latencyMs = Date.now() - t0;
+    const ledgerSnapshot = {
+      ...output.updatedLedger,
+      visitedStates: [...output.updatedLedger.visitedStates],
+      toolCalls: [...output.updatedLedger.toolCalls],
+    };
+
     const turnRecord: TranscriptTurn = {
       turn,
       userMessage,
       botReply: output.reply,
       fromState,
       toState: output.nextState,
-      transitionAllowed: check.allowed,
+      transitionAllowed: turnViolations.length === 0,
       toolCalls: output.toolCalls,
-      violations: check.violations,
+      violations: turnViolations,
       latencyMs,
+      estimatedTokens: estimateTurnTokens(userMessage, output.reply),
+      ledgerSnapshot,
     };
 
     turns.push(turnRecord);
-    allViolations.push(...check.violations);
+    allViolations.push(...turnViolations);
 
     history.push({ role: 'user', content: userMessage });
     history.push({ role: 'assistant', content: output.reply });

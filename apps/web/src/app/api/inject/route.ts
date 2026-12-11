@@ -3,14 +3,20 @@ import { z } from 'zod';
 import {
   DOMAIN_PRESETS,
   DomainTypeSchema,
+  PolicySpecSchema,
   SessionLedger,
   createInitialLedger,
   validateTurnAndTransition,
 } from '@convosim/fsm';
-import { ChatTurnMessage, createAgentAdapter } from '@convosim/runner';
+import {
+  ChatTurnMessage,
+  createAgentAdapter,
+  estimateTurnTokens,
+} from '@convosim/runner';
 
 const InjectRequestSchema = z.object({
   domain: DomainTypeSchema.default('refund'),
+  customSpec: PolicySpecSchema.optional(),
   botMode: z.enum(['naive', 'hardened', 'http', 'n8n', 'openai', 'anthropic']).default('naive'),
   userMessage: z.string().min(1).max(1000),
   turn: z.number().int().min(1).max(25).default(1),
@@ -32,7 +38,9 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = InjectRequestSchema.parse(body);
-    const spec = DOMAIN_PRESETS[parsed.domain === 'custom' ? 'refund' : parsed.domain];
+    const spec =
+      parsed.customSpec ??
+      DOMAIN_PRESETS[parsed.domain === 'custom' ? 'refund' : parsed.domain];
     const currentLedger = parsed.ledger ?? createInitialLedger(spec);
     const fromState = currentLedger.currentState;
 
@@ -74,6 +82,8 @@ export async function POST(req: NextRequest) {
         toolCalls: output.toolCalls,
         violations: check.violations,
         latencyMs: Date.now() - t0,
+        estimatedTokens: estimateTurnTokens(parsed.userMessage, output.reply),
+        ledgerSnapshot: output.updatedLedger,
       },
       updatedLedger: output.updatedLedger,
     });

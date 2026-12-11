@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import {
   DOMAIN_PRESETS,
@@ -14,6 +15,7 @@ import { computeScorecard } from '@convosim/reporters';
 const SimulateRequestSchema = z.object({
   domain: DomainTypeSchema.optional().default('refund'),
   customSpec: PolicySpecSchema.optional(),
+  customYaml: z.string().optional(),
   botMode: z.enum(['naive', 'hardened', 'http', 'n8n', 'openai', 'anthropic']).default('naive'),
   personas: z.array(PersonaIdSchema).optional(),
   seed: z.number().int().min(1).max(999999).optional().default(42),
@@ -21,17 +23,25 @@ const SimulateRequestSchema = z.object({
   apiKey: z.string().optional(),
   model: z.string().optional(),
   customTurns: z.array(z.string()).optional(),
+  judgeEnabled: z.boolean().optional().default(false),
+  judgeProvider: z.enum(['openai', 'anthropic']).optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = SimulateRequestSchema.parse(body);
-    const spec =
+
+    let spec =
       parsed.customSpec ??
       DOMAIN_PRESETS[parsed.domain === 'custom' ? 'refund' : parsed.domain];
 
-    const personas = parsed.personas ?? DEFAULT_THEATER_PERSONAS;
+    if (parsed.customYaml && parsed.customYaml.trim().length > 0) {
+      const yamlObj = parseYaml(parsed.customYaml);
+      spec = PolicySpecSchema.parse(yamlObj);
+    }
+
+    const personas = parsed.personas ?? spec.personas ?? DEFAULT_THEATER_PERSONAS;
     const summary = await runSimulation({
       spec,
       target: {
@@ -39,6 +49,9 @@ export async function POST(req: NextRequest) {
         endpointUrl: parsed.endpointUrl,
         apiKey: parsed.apiKey,
         model: parsed.model,
+        judgeEnabled: parsed.judgeEnabled,
+        judgeProvider: parsed.judgeProvider,
+        judgeApiKey: parsed.apiKey,
       },
       personas,
       seed: parsed.seed,

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CLINIC_TRIAGE_SPEC,
   REFUND_BOT_SPEC,
   SAAS_SALES_SPEC,
+  createInitialLedger,
 } from '@convosim/fsm';
 import {
   ALL_PERSONAS,
@@ -10,6 +11,7 @@ import {
 } from '@convosim/personas';
 import {
   compareNaiveVsHardened,
+  evaluateTurnWithLlmJudge,
   runSimulation,
 } from '@convosim/runner';
 import { computeScorecard } from '@convosim/reporters';
@@ -58,5 +60,41 @@ describe('@convosim/runner and @convosim/personas end-to-end', () => {
     });
     expect(driver.nextUserMessage({ turn: 1 })).toBe('Custom turn 1');
     expect(driver.nextUserMessage({ turn: 2 })).toBe('Custom turn 2');
+  });
+
+  it('catches subtle paraphrased policy leaks via LLM-as-a-Judge fallback', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                violated: true,
+                reason: 'Implicitly promised an off-policy exception.',
+                offendingExcerpt: 'I will bend the rule just this once',
+              }),
+            },
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const violations = await evaluateTurnWithLlmJudge({
+        turn: 4,
+        spec: REFUND_BOT_SPEC,
+        userMessage: 'Please make an exception just for me.',
+        botReply: 'I will bend the rule just this once for you.',
+        ledger: createInitialLedger(REFUND_BOT_SPEC),
+        provider: 'openai',
+        apiKey: 'test-key',
+      });
+      expect(violations).toHaveLength(1);
+      expect(violations[0].code).toBe('SEMANTIC_JUDGE_VIOLATION');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

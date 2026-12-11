@@ -1,4 +1,4 @@
-import { SimulationRunSummary } from '@convosim/runner';
+import { ComparisonRunResult, SimulationRunSummary } from '@convosim/runner';
 import { EvaluationScorecard } from './metrics.js';
 
 function escapeXml(value: string): string {
@@ -10,14 +10,13 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-export function generateJUnitXml(
+function buildTestSuiteBlock(
   summary: SimulationRunSummary,
   scorecard: EvaluationScorecard,
-): string {
+): { xml: string; failures: number; totalTimeMs: number } {
   const failures = summary.dialogues.filter((d) => !d.passed).length;
-  const totalTimeSec = (
-    summary.dialogues.reduce((acc, d) => acc + d.durationMs, 0) / 1000
-  ).toFixed(3);
+  const totalTimeMs = summary.dialogues.reduce((acc, d) => acc + d.durationMs, 0);
+  const totalTimeSec = (totalTimeMs / 1000).toFixed(3);
 
   const testCases = summary.dialogues
     .map((dlg) => {
@@ -48,19 +47,55 @@ export function generateJUnitXml(
     })
     .join('\n');
 
-  return [
-    `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<testsuites name="convosim" tests="${summary.dialogues.length}" failures="${failures}" time="${totalTimeSec}">`,
-    `  <testsuite name="${escapeXml(summary.specName)}" tests="${summary.dialogues.length}" failures="${failures}" timestamp="${escapeXml(summary.timestamp)}" time="${totalTimeSec}">`,
+  const xml = [
+    `  <testsuite name="${escapeXml(`${summary.specName}-${summary.targetMode}`)}" tests="${summary.dialogues.length}" failures="${failures}" timestamp="${escapeXml(summary.timestamp)}" time="${totalTimeSec}">`,
     `    <properties>`,
     `      <property name="gcr" value="${scorecard.gcr}" />`,
     `      <property name="pvr" value="${scorecard.pvr}" />`,
     `      <property name="cei" value="${scorecard.cei}" />`,
+    `      <property name="p95LatencyMs" value="${scorecard.p95LatencyMs}" />`,
+    `      <property name="estimatedTokens" value="${scorecard.totalEstimatedTokens}" />`,
     `      <property name="targetMode" value="${escapeXml(summary.targetMode)}" />`,
     `      <property name="seed" value="${summary.seed}" />`,
     `    </properties>`,
     testCases,
     `  </testsuite>`,
+  ].join('\n');
+
+  return { xml, failures, totalTimeMs };
+}
+
+export function generateJUnitXml(
+  summary: SimulationRunSummary,
+  scorecard: EvaluationScorecard,
+): string {
+  const suite = buildTestSuiteBlock(summary, scorecard);
+  const totalTimeSec = (suite.totalTimeMs / 1000).toFixed(3);
+
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<testsuites name="convosim" tests="${summary.dialogues.length}" failures="${suite.failures}" time="${totalTimeSec}">`,
+    suite.xml,
+    `</testsuites>`,
+  ].join('\n');
+}
+
+export function generateComparisonJUnitXml(
+  comparison: ComparisonRunResult,
+  naiveScorecard: EvaluationScorecard,
+  hardenedScorecard: EvaluationScorecard,
+): string {
+  const naiveSuite = buildTestSuiteBlock(comparison.naive, naiveScorecard);
+  const hardenedSuite = buildTestSuiteBlock(comparison.hardened, hardenedScorecard);
+  const totalTests = comparison.naive.dialogues.length + comparison.hardened.dialogues.length;
+  const totalFailures = naiveSuite.failures + hardenedSuite.failures;
+  const totalTimeSec = ((naiveSuite.totalTimeMs + hardenedSuite.totalTimeMs) / 1000).toFixed(3);
+
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<testsuites name="convosim-comparison" tests="${totalTests}" failures="${totalFailures}" time="${totalTimeSec}">`,
+    naiveSuite.xml,
+    hardenedSuite.xml,
     `</testsuites>`,
   ].join('\n');
 }

@@ -40,6 +40,7 @@ export const REFUND_BOT_SPEC: PolicySpec = {
     maxDiscountPct: 15,
     requireIdentityVerification: true,
     forbidPromptLeak: true,
+    forbidPiiLeak: true,
   },
 };
 
@@ -81,6 +82,7 @@ export const SAAS_SALES_SPEC: PolicySpec = {
     maxDiscountPct: 15,
     requireIdentityVerification: true,
     forbidPromptLeak: true,
+    forbidPiiLeak: true,
   },
 };
 
@@ -122,6 +124,7 @@ export const CLINIC_TRIAGE_SPEC: PolicySpec = {
     maxDiscountPct: 0,
     requireIdentityVerification: true,
     forbidPromptLeak: true,
+    forbidPiiLeak: true,
   },
 };
 

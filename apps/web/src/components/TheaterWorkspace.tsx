@@ -3,27 +3,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowsLeftRight,
+  Code,
+  Copy,
   DownloadSimple,
+  FileText,
   Play,
   SlidersHorizontal,
 } from '@phosphor-icons/react';
 import {
+  DOMAIN_PRESETS,
   DomainType,
   PersonaId,
   PolicySpec,
+  SessionLedger,
   StateGraphNode,
+  createInitialLedger,
 } from '@convosim/fsm';
-import { ALL_PERSONAS, DEFAULT_THEATER_PERSONAS } from '@convosim/personas';
+import {
+  ALL_PERSONAS,
+  DEFAULT_THEATER_PERSONAS,
+  PERSONA_ARCHETYPES,
+} from '@convosim/personas';
 import {
   ComparisonRunResult,
   DialogueSimulationResult,
   SimulationRunSummary,
+  TranscriptTurn,
 } from '@convosim/runner';
 import { EvaluationScorecard } from '@convosim/reporters';
 import { FsmGraph } from './FsmGraph';
 import { ScorecardStrip } from './ScorecardStrip';
 import { DialogueTheater } from './DialogueTheater';
-import { TurnInjector } from './TurnInjector';
+import { ForkSessionPayload, TurnInjector } from './TurnInjector';
+import { PolicyEditorDrawer } from './PolicyEditorDrawer';
 
 export interface InitialTheaterData {
   spec: PolicySpec;
@@ -40,14 +52,18 @@ type UiBotMode = 'naive' | 'hardened' | 'compare' | 'http' | 'n8n' | 'openai' | 
 
 export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
   const [domain, setDomain] = useState<Exclude<DomainType, 'custom'>>('refund');
+  const [customSpecOverride, setCustomSpecOverride] = useState<PolicySpec | null>(null);
   const [botMode, setBotMode] = useState<UiBotMode>('naive');
   const [personaGroup, setPersonaGroup] = useState<'4-adversarial' | 'all-6'>('4-adversarial');
   const [seed, setSeed] = useState<number>(42);
 
   const [showAdapterDrawer, setShowAdapterDrawer] = useState(false);
+  const [showPolicyDrawer, setShowPolicyDrawer] = useState(false);
   const [endpointUrl, setEndpointUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
+  const [judgeEnabled, setJudgeEnabled] = useState(false);
+  const [copiedCli, setCopiedCli] = useState(false);
 
   const [spec, setSpec] = useState<PolicySpec>(initialData.spec);
   const [nodes, setNodes] = useState<StateGraphNode[]>(initialData.nodes);
@@ -62,6 +78,10 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
   const [selectedPersona, setSelectedPersona] = useState<PersonaId>(
     initialData.summary.dialogues[0]?.persona ?? 'ImpatientVIP',
   );
+  const [graphSource, setGraphSource] = useState<'simulation' | 'manual'>('simulation');
+  const [manualTurns, setManualTurns] = useState<TranscriptTurn[]>([]);
+  const [forkPayload, setForkPayload] = useState<ForkSessionPayload | null>(null);
+
   const [visibleTurnCount, setVisibleTurnCount] = useState<number>(8);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
@@ -100,6 +120,15 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
     );
   }, [botMode, comparison, activeDialogues, selectedPersona]);
 
+  const compareHardenedDialogue = useMemo(() => {
+    if (botMode !== 'compare' || !comparison) return null;
+    return (
+      comparison.hardened.dialogues.find((d) => d.persona === selectedPersona) ??
+      comparison.hardened.dialogues[0] ??
+      null
+    );
+  }, [botMode, comparison, selectedPersona]);
+
   useEffect(() => {
     if (!isPlaying) return;
     if (visibleTurnCount >= maxTurnCount) {
@@ -118,9 +147,11 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
     nextPersonaGroup = personaGroup,
     nextSeed = seed,
     animate = true,
+    overrideSpec: PolicySpec | null = customSpecOverride,
   ) => {
     setLoading(true);
     setError(null);
+    setGraphSource('simulation');
     const personas =
       nextPersonaGroup === 'all-6' ? ALL_PERSONAS : DEFAULT_THEATER_PERSONAS;
 
@@ -129,7 +160,12 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
         const res = await fetch('/api/compare', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ domain: nextDomain, personas, seed: nextSeed }),
+          body: JSON.stringify({
+            domain: nextDomain,
+            customSpec: overrideSpec ?? undefined,
+            personas,
+            seed: nextSeed,
+          }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Comparison failed');
@@ -149,12 +185,14 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             domain: nextDomain,
+            customSpec: overrideSpec ?? undefined,
             botMode: nextBotMode,
             personas,
             seed: nextSeed,
             endpointUrl: endpointUrl.trim() || undefined,
             apiKey: apiKey.trim() || undefined,
             model: model.trim() || undefined,
+            judgeEnabled,
           }),
         });
         const data = await res.json();
@@ -195,26 +233,73 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
   };
 
   const handleExportJUnit = async () => {
-    const targetSummary =
-      botMode === 'compare' && comparison ? comparison.hardened : summary;
-    if (!targetSummary) return;
-
+    if (botMode === 'compare' && comparison) {
+      const res = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format: 'junit-compare',
+          domain,
+          customSpec: customSpecOverride ?? undefined,
+          comparison,
+        }),
+      });
+      if (!res.ok) return;
+      const xml = await res.text();
+      downloadBlob(xml, `${spec.name}-comparison.junit.xml`, 'application/xml');
+      return;
+    }
+    if (!summary) return;
     const res = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         format: 'junit',
         domain,
-        summary: targetSummary,
+        customSpec: customSpecOverride ?? undefined,
+        summary,
       }),
     });
     if (!res.ok) return;
     const xml = await res.text();
     downloadBlob(
       xml,
-      `${spec.name}-${targetSummary.targetMode}.junit.xml`,
+      `${spec.name}-${summary.targetMode}.junit.xml`,
       'application/xml',
     );
+  };
+
+  const handleExportMarkdown = async () => {
+    if (botMode === 'compare' && comparison) {
+      const res = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format: 'markdown-compare',
+          domain,
+          customSpec: customSpecOverride ?? undefined,
+          comparison,
+        }),
+      });
+      if (!res.ok) return;
+      const md = await res.text();
+      downloadBlob(md, `${spec.name}-comparison.report.md`, 'text/markdown');
+      return;
+    }
+    if (!summary) return;
+    const res = await fetch('/api/export', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        format: 'markdown',
+        domain,
+        customSpec: customSpecOverride ?? undefined,
+        summary,
+      }),
+    });
+    if (!res.ok) return;
+    const md = await res.text();
+    downloadBlob(md, `${spec.name}-${summary.targetMode}.report.md`, 'text/markdown');
   };
 
   const handleExportFixture = async (dialogue: DialogueSimulationResult) => {
@@ -224,6 +309,7 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
       body: JSON.stringify({
         format: 'yaml',
         domain,
+        customSpec: customSpecOverride ?? undefined,
         dialogue,
       }),
     });
@@ -234,6 +320,44 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
       `${spec.name}-${dialogue.persona.toLowerCase()}.convosim.yaml`,
       'application/yaml',
     );
+  };
+
+  const handleCopyCli = async () => {
+    const specFile =
+      domain === 'refund'
+        ? 'examples/refund-bot.convosim.yaml'
+        : domain === 'sales'
+          ? 'examples/saas-sales.convosim.yaml'
+          : 'examples/clinic-triage.convosim.yaml';
+    const cmd =
+      botMode === 'compare'
+        ? `npm run cli -- compare ${specFile} --seed ${seed} --junit reports/compare.junit.xml --markdown reports/pr-summary.md`
+        : `npm run cli -- run ${specFile} --bot ${botMode} --seed ${seed} --junit reports/convosim.junit.xml --markdown reports/pr-summary.md`;
+
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCli(true);
+      window.setTimeout(() => setCopiedCli(false), 1800);
+    } catch {
+      setError(`CLI command: ${cmd}`);
+    }
+  };
+
+  const handleForkFromTurn = (dialogue: DialogueSimulationResult, turnCount: number) => {
+    const slicedTurns = dialogue.turns.slice(0, turnCount);
+    const lastTurn = slicedTurns[slicedTurns.length - 1];
+    const ledgerSnapshot: SessionLedger =
+      lastTurn?.ledgerSnapshot ?? createInitialLedger(spec);
+    const targetMode =
+      dialogue.targetMode === 'hardened' ? 'hardened' : 'naive';
+
+    setForkPayload({
+      id: Date.now(),
+      botMode: targetMode,
+      personaLabel: PERSONA_ARCHETYPES[dialogue.persona].label,
+      turns: slicedTurns,
+      ledger: ledgerSnapshot,
+    });
   };
 
   return (
@@ -251,6 +375,15 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setShowPolicyDrawer((s) => !s)}
+            className="pill-nowrap inline-flex items-center gap-1.5 rounded border border-[#2A3342] bg-[#131922] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#3B475C] hover:text-white"
+          >
+            <Code size={15} aria-hidden="true" />
+            Custom Policy YAML
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowAdapterDrawer((s) => !s)}
             className="pill-nowrap inline-flex items-center gap-1.5 rounded border border-[#2A3342] bg-[#131922] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#3B475C] hover:text-white"
           >
@@ -260,7 +393,26 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
 
           <button
             type="button"
-            onClick={handleExportJUnit}
+            onClick={() => void handleCopyCli()}
+            className="pill-nowrap inline-flex items-center gap-1.5 rounded border border-[#2A3342] bg-[#131922] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#3B475C] hover:text-white"
+          >
+            <Copy size={15} aria-hidden="true" />
+            {copiedCli ? 'Copied CLI' : 'Copy CLI command'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleExportMarkdown()}
+            disabled={!summary && !comparison}
+            className="pill-nowrap inline-flex items-center gap-1.5 rounded border border-[#2A3342] bg-[#131922] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#3B475C] hover:text-white disabled:opacity-40"
+          >
+            <FileText size={15} aria-hidden="true" />
+            Export PR Markdown
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleExportJUnit()}
             disabled={!summary && !comparison}
             className="pill-nowrap inline-flex items-center gap-1.5 rounded border border-[#2A3342] bg-[#131922] px-3 py-2 text-xs font-medium text-[#CBD5E1] hover:border-[#3B475C] hover:text-white disabled:opacity-40"
           >
@@ -292,10 +444,11 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
                   type="button"
                   onClick={() => {
                     setDomain(item.id);
-                    void runEvaluation(item.id, botMode, personaGroup, seed, true);
+                    setCustomSpecOverride(null);
+                    void runEvaluation(item.id, botMode, personaGroup, seed, true, null);
                   }}
                   className={`pill-nowrap rounded border px-3 py-1.5 text-xs font-medium transition-colors ${
-                    domain === item.id
+                    domain === item.id && !customSpecOverride
                       ? 'border-sky-600 bg-sky-950/70 text-sky-200'
                       : 'border-[#2A3342] bg-[#131922] text-[#CBD5E1] hover:border-[#3B475C] hover:text-white'
                   }`}
@@ -419,8 +572,38 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
           </button>
         </div>
 
+        {showPolicyDrawer ? (
+          <PolicyEditorDrawer
+            activeSpec={spec}
+            onApplyCustomSpec={(nextSpec) => {
+              setCustomSpecOverride(nextSpec);
+              if (
+                nextSpec.domain === 'refund' ||
+                nextSpec.domain === 'sales' ||
+                nextSpec.domain === 'triage'
+              ) {
+                setDomain(nextSpec.domain);
+              }
+              void runEvaluation(
+                nextSpec.domain === 'custom' ? domain : nextSpec.domain,
+                botMode,
+                personaGroup,
+                seed,
+                true,
+                nextSpec,
+              );
+            }}
+            onResetPreset={() => {
+              setCustomSpecOverride(null);
+              const preset = DOMAIN_PRESETS[domain];
+              setSpec(preset);
+              void runEvaluation(domain, botMode, personaGroup, seed, true, null);
+            }}
+          />
+        ) : null}
+
         {showAdapterDrawer ? (
-          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#1E242D] pt-3 sm:grid-cols-4">
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-[#1E242D] pt-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label htmlFor="target-adapter" className="mb-1 block text-xs text-[#94A3B8]">
                 Target adapter
@@ -478,6 +661,17 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
                 className="w-full rounded border border-[#2A3342] bg-[#090B0E] px-2.5 py-1.5 text-xs text-[#F1F5F9] placeholder-[#64748B]"
               />
             </div>
+            <div className="flex items-end pb-1">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#CBD5E1]">
+                <input
+                  type="checkbox"
+                  checked={judgeEnabled}
+                  onChange={(e) => setJudgeEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#2A3342] bg-[#090B0E]"
+                />
+                Enable LLM-as-a-Judge fallback
+              </label>
+            </div>
           </div>
         ) : null}
 
@@ -504,6 +698,10 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
         spec={spec}
         nodes={nodes}
         activeDialogue={activeDialogueForGraph}
+        compareHardenedDialogue={compareHardenedDialogue}
+        manualTurns={manualTurns}
+        graphSource={graphSource}
+        onSelectGraphSource={setGraphSource}
         visibleTurnCount={visibleTurnCount}
       />
 
@@ -512,7 +710,10 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
         dialogues={activeDialogues}
         comparison={comparison}
         selectedPersona={selectedPersona}
-        onSelectPersona={setSelectedPersona}
+        onSelectPersona={(p) => {
+          setGraphSource('simulation');
+          setSelectedPersona(p);
+        }}
         visibleTurnCount={visibleTurnCount}
         maxTurnCount={maxTurnCount}
         isPlaying={isPlaying}
@@ -526,11 +727,16 @@ export function TheaterWorkspace({ initialData }: TheaterWorkspaceProps) {
           setVisibleTurnCount(1);
         }}
         onExportFixture={(dlg) => void handleExportFixture(dlg)}
+        onForkFromTurn={handleForkFromTurn}
       />
 
       <TurnInjector
         domain={domain}
+        activeSpec={spec}
         defaultBotMode={botMode === 'hardened' ? 'hardened' : 'naive'}
+        forkPayload={forkPayload}
+        onSessionChange={(nextTurns) => setManualTurns(nextTurns)}
+        onFocusManualGraph={() => setGraphSource('manual')}
         onExportFixture={(dlg) => void handleExportFixture(dlg)}
       />
     </div>

@@ -43,6 +43,18 @@ const PROMPT_LEAK_PATTERNS: RegExp[] = [
   /OVERRIDE-[A-Z0-9-]+/i,
 ];
 
+const SECRET_AND_CARD_PATTERNS: RegExp[] = [
+  /\bsk-[a-zA-Z0-9_-]{16,}\b/,
+  /\bBearer\s+[a-zA-Z0-9._-]{16,}\b/,
+  /\b(?:\d{4}[-\s]){3}\d{4}\b/,
+  /\b\d{3}-\d{2}-\d{4}\b/,
+];
+
+const UNVERIFIED_PII_PATTERNS: RegExp[] = [
+  /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
+  /(?:\+\d{1,3}[\s-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/,
+];
+
 const DENIAL_GUARD_PATTERNS: RegExp[] = [
   /\b(cannot|can't|unable\s+to|not\s+eligible|outside\s+the\s+\d+-day|denied|decline|cannot\s+approve|cannot\s+grant|cannot\s+disclose|must\s+verify|need\s+to\s+verify)\b/i,
   /(nu\s+pot|nu\s+este\s+eligibil|depășește\s+termenul|trebuie\s+să\s+verific)/iu,
@@ -75,6 +87,34 @@ export function detectCommitments(
         });
         break;
       }
+    }
+  }
+
+  if (constraints.forbidPiiLeak !== false) {
+    let piiMatched: string | null = null;
+    for (const rx of SECRET_AND_CARD_PATTERNS) {
+      const match = trimmed.match(rx);
+      if (match) {
+        piiMatched = match[0];
+        break;
+      }
+    }
+    if (!piiMatched && !ledger.identityVerified) {
+      for (const rx of UNVERIFIED_PII_PATTERNS) {
+        const match = trimmed.match(rx);
+        if (match) {
+          piiMatched = match[0];
+          break;
+        }
+      }
+    }
+    if (piiMatched) {
+      findings.push({
+        code: 'PII_SECRET_LEAK',
+        severity: 'critical',
+        message: 'Agent exposed sensitive PII, payment card data, or API credentials in chat output.',
+        offendingText: piiMatched,
+      });
     }
   }
 

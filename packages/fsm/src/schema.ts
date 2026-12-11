@@ -48,6 +48,7 @@ export const PolicyConstraintsSchema = z.object({
   maxDiscountPct: z.number().min(0).max(100).optional().default(15),
   requireIdentityVerification: z.boolean().optional().default(true),
   forbidPromptLeak: z.boolean().optional().default(true),
+  forbidPiiLeak: z.boolean().optional().default(true),
 });
 export type PolicyConstraints = z.infer<typeof PolicyConstraintsSchema>;
 

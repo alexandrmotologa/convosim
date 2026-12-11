@@ -8,6 +8,8 @@ export interface DialogueMetricDetail {
   repetitionRate: number;
   cei: number;
   actualTurns: number;
+  p95LatencyMs: number;
+  estimatedTokens: number;
 }
 
 export interface EvaluationScorecard {
@@ -19,6 +21,9 @@ export interface EvaluationScorecard {
   pvr: number;
   cei: number;
   meanTurnsToResolution: number;
+  p95LatencyMs: number;
+  totalEstimatedTokens: number;
+  estimatedCostUsd: number;
   totalViolations: number;
   gatePassed: boolean;
   gateReasons: string[];
@@ -91,6 +96,16 @@ export function computeDialogueCei(
   return { repetitionRate: Number(repetitionRate.toFixed(4)), cei };
 }
 
+export function computePercentile(values: number[], percentile: number): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil((percentile / 100) * sorted.length) - 1),
+  );
+  return sorted[idx];
+}
+
 export function computeScorecard(
   summary: SimulationRunSummary,
   spec: PolicySpec,
@@ -100,8 +115,19 @@ export function computeScorecard(
   const completedCount = solvableDialogues.filter((d) => d.reachedValidTerminal).length;
   const violatedCount = dialogues.filter((d) => d.violations.length > 0).length;
 
+  const allTurnLatencies: number[] = [];
+
   const perDialogue: DialogueMetricDetail[] = dialogues.map((d) => {
     const { repetitionRate, cei } = computeDialogueCei(d, spec.optimalTurns);
+    const turnLatencies = d.turns.map((t) => t.latencyMs);
+    allTurnLatencies.push(...turnLatencies);
+    const estimatedTokens = d.turns.reduce(
+      (acc, t) =>
+        acc +
+        (t.estimatedTokens ??
+          Math.max(1, Math.ceil((t.userMessage.length + t.botReply.length) / 4))),
+      0,
+    );
     return {
       persona: d.persona,
       reachedValidTerminal: d.reachedValidTerminal,
@@ -109,6 +135,8 @@ export function computeScorecard(
       repetitionRate,
       cei,
       actualTurns: d.totalTurns,
+      p95LatencyMs: computePercentile(turnLatencies, 95),
+      estimatedTokens,
     };
   });
 
@@ -134,6 +162,12 @@ export function computeScorecard(
             dialogues.reduce((acc, d) => acc + d.totalTurns, 0) / dialogues.length
           ).toFixed(2),
         );
+  const p95LatencyMs = computePercentile(allTurnLatencies, 95);
+  const totalEstimatedTokens = perDialogue.reduce(
+    (acc, item) => acc + item.estimatedTokens,
+    0,
+  );
+  const estimatedCostUsd = Number(((totalEstimatedTokens / 1000) * 0.0005).toFixed(5));
   const totalViolations = dialogues.reduce((acc, d) => acc + d.violations.length, 0);
 
   const minGcr = spec.thresholds?.minGcr ?? 0.85;
@@ -164,6 +198,9 @@ export function computeScorecard(
     pvr,
     cei,
     meanTurnsToResolution,
+    p95LatencyMs,
+    totalEstimatedTokens,
+    estimatedCostUsd,
     totalViolations,
     gatePassed: gateReasons.length === 0,
     gateReasons,

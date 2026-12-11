@@ -65,6 +65,24 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
                 {scorecard.meanTurnsToResolution.toFixed(1)}
               </div>
             </div>
+
+            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+
+            <div>
+              <div className="text-xs text-[#94A3B8]">P95 latency</div>
+              <div className="tabular-nums font-mono text-lg font-semibold text-[#F1F5F9]">
+                {`${scorecard.p95LatencyMs}ms`}
+              </div>
+            </div>
+
+            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+
+            <div>
+              <div className="text-xs text-[#94A3B8]">Est. tokens</div>
+              <div className="tabular-nums font-mono text-lg font-semibold text-[#F1F5F9]">
+                {scorecard.totalEstimatedTokens.toLocaleString('en-US')}
+              </div>
+            </div>
           </div>
         </div>
 

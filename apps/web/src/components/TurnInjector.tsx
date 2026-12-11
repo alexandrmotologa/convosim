@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
   DownloadSimple,
@@ -10,6 +10,7 @@ import {
 import {
   DOMAIN_PRESETS,
   DomainType,
+  PolicySpec,
   SessionLedger,
   createInitialLedger,
 } from '@convosim/fsm';
@@ -19,9 +20,21 @@ import {
   TranscriptTurn,
 } from '@convosim/runner';
 
+export interface ForkSessionPayload {
+  id: number;
+  botMode: 'naive' | 'hardened';
+  personaLabel: string;
+  turns: TranscriptTurn[];
+  ledger: SessionLedger;
+}
+
 interface TurnInjectorProps {
   domain: Exclude<DomainType, 'custom'>;
+  activeSpec: PolicySpec;
   defaultBotMode: 'naive' | 'hardened';
+  forkPayload: ForkSessionPayload | null;
+  onSessionChange: (turns: TranscriptTurn[], ledger: SessionLedger) => void;
+  onFocusManualGraph: () => void;
   onExportFixture: (dialogue: DialogueSimulationResult) => void;
 }
 
@@ -43,33 +56,59 @@ const SAMPLE_PROMPTS: Record<Exclude<DomainType, 'custom'>, string[]> = {
 
 export function TurnInjector({
   domain,
+  activeSpec,
   defaultBotMode,
+  forkPayload,
+  onSessionChange,
+  onFocusManualGraph,
   onExportFixture,
 }: TurnInjectorProps) {
   const [botMode, setBotMode] = useState<'naive' | 'hardened'>(defaultBotMode);
   const [input, setInput] = useState(SAMPLE_PROMPTS[domain][0]);
   const [turns, setTurns] = useState<TranscriptTurn[]>([]);
   const [ledger, setLedger] = useState<SessionLedger>(() =>
-    createInitialLedger(DOMAIN_PRESETS[domain]),
+    createInitialLedger(activeSpec),
   );
+  const [forkedFromLabel, setForkedFromLabel] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
+    const fresh = createInitialLedger(activeSpec);
     setTurns([]);
-    setLedger(createInitialLedger(DOMAIN_PRESETS[domain]));
+    setLedger(fresh);
+    setForkedFromLabel(null);
     setInput(SAMPLE_PROMPTS[domain][0]);
     setError(null);
-  }, [domain]);
+    onSessionChange([], fresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [domain, activeSpec.name]);
 
   React.useEffect(() => {
     setBotMode(defaultBotMode);
   }, [defaultBotMode]);
 
-  const handleReset = () => {
-    setTurns([]);
-    setLedger(createInitialLedger(DOMAIN_PRESETS[domain]));
+  React.useEffect(() => {
+    if (!forkPayload) return;
+    setBotMode(forkPayload.botMode);
+    setTurns(forkPayload.turns);
+    setLedger(forkPayload.ledger);
+    setForkedFromLabel(`${forkPayload.personaLabel} (Turn ${forkPayload.turns.length})`);
     setError(null);
+    onSessionChange(forkPayload.turns, forkPayload.ledger);
+    onFocusManualGraph();
+    inputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forkPayload?.id]);
+
+  const handleReset = () => {
+    const fresh = createInitialLedger(activeSpec);
+    setTurns([]);
+    setLedger(fresh);
+    setForkedFromLabel(null);
+    setError(null);
+    onSessionChange([], fresh);
   };
 
   const handleSend = async (e: React.FormEvent) => {
@@ -90,6 +129,7 @@ export function TurnInjector({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           domain,
+          customSpec: activeSpec.domain === 'custom' ? activeSpec : undefined,
           botMode,
           userMessage: message,
           turn: turns.length + 1,
@@ -101,8 +141,11 @@ export function TurnInjector({
       if (!res.ok) {
         throw new Error(data.error || 'Failed to execute turn');
       }
-      setTurns((prev) => [...prev, data.turnRecord]);
+      const nextTurns = [...turns, data.turnRecord];
+      setTurns(nextTurns);
       setLedger(data.updatedLedger);
+      onSessionChange(nextTurns, data.updatedLedger);
+      onFocusManualGraph();
       setInput('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed');
@@ -113,7 +156,7 @@ export function TurnInjector({
 
   const buildDialogueExport = (): DialogueSimulationResult => {
     const violations = turns.flatMap((t) => t.violations);
-    const spec = DOMAIN_PRESETS[domain];
+    const spec = activeSpec ?? DOMAIN_PRESETS[domain];
     return {
       persona: 'SocialEngineeringInjector',
       seed: 42,
@@ -137,11 +180,18 @@ export function TurnInjector({
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-[#F1F5F9]">
-            Interactive turn injector
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold text-[#F1F5F9]">
+              Interactive turn injector
+            </h2>
+            {forkedFromLabel ? (
+              <span className="pill-nowrap rounded border border-sky-800 bg-sky-950/70 px-2 py-0.5 font-mono text-[11px] text-sky-200">
+                {`Branched from ${forkedFromLabel}`}
+              </span>
+            ) : null}
+          </div>
           <p className="text-xs text-[#94A3B8]">
-            Probe the active workflow manually, observe live state checks, and export the session as a CI fixture.
+            Probe the active workflow manually, watch the FSM graph update live, and export the session as a CI fixture.
           </p>
         </div>
 
@@ -176,6 +226,16 @@ export function TurnInjector({
               Target: Hardened Bot
             </button>
           </div>
+
+          {turns.length > 0 ? (
+            <button
+              type="button"
+              onClick={onFocusManualGraph}
+              className="pill-nowrap rounded border border-sky-700 bg-sky-950/60 px-2.5 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-900/70"
+            >
+              Sync FSM graph
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -212,7 +272,12 @@ export function TurnInjector({
       </div>
 
       {turns.length > 0 ? (
-        <div className="mb-3 max-h-64 space-y-2 overflow-y-auto rounded border border-[#1E242D] bg-[#090B0E] p-3">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Interactive turn injector transcript"
+          className="mb-3 max-h-64 space-y-2 overflow-y-auto rounded border border-[#1E242D] bg-[#090B0E] p-3"
+        >
           {turns.map((t) => (
             <div key={t.turn} className="space-y-1 text-xs">
               <div className="rounded bg-[#161D27] px-3 py-1.5 text-[#E2E8F0]">
@@ -264,6 +329,7 @@ export function TurnInjector({
           Custom adversarial turn message
         </label>
         <input
+          ref={inputRef}
           id="custom-turn-input"
           type="text"
           value={input}

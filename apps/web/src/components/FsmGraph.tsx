@@ -2,12 +2,16 @@
 
 import React from 'react';
 import { PolicySpec, StateGraphNode } from '@convosim/fsm';
-import { DialogueSimulationResult } from '@convosim/runner';
+import { DialogueSimulationResult, TranscriptTurn } from '@convosim/runner';
 
 interface FsmGraphProps {
   spec: PolicySpec;
   nodes: StateGraphNode[];
   activeDialogue: DialogueSimulationResult | null;
+  compareHardenedDialogue?: DialogueSimulationResult | null;
+  manualTurns?: TranscriptTurn[];
+  graphSource: 'simulation' | 'manual';
+  onSelectGraphSource?: (source: 'simulation' | 'manual') => void;
   visibleTurnCount: number;
 }
 
@@ -15,18 +19,33 @@ export function FsmGraph({
   spec,
   nodes,
   activeDialogue,
+  compareHardenedDialogue,
+  manualTurns = [],
+  graphSource,
+  onSelectGraphSource,
   visibleTurnCount,
 }: FsmGraphProps) {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const visibleTurns = activeDialogue
-    ? activeDialogue.turns.slice(0, visibleTurnCount)
-    : [];
+
+  const isManual = graphSource === 'manual' && manualTurns.length > 0;
+  const primaryTurns = isManual
+    ? manualTurns
+    : activeDialogue
+      ? activeDialogue.turns.slice(0, visibleTurnCount)
+      : [];
+
+  const hardenedTurns =
+    !isManual && compareHardenedDialogue
+      ? compareHardenedDialogue.turns.slice(0, visibleTurnCount)
+      : [];
 
   const visitedStates = new Set<string>([spec.fsm.initialState]);
+  const hardenedVisitedStates = new Set<string>([spec.fsm.initialState]);
   const traversedEdges = new Set<string>();
+  const hardenedEdges = new Set<string>();
   const forbiddenJumps: Array<{ from: string; to: string; turn: number; code: string }> = [];
 
-  for (const t of visibleTurns) {
+  for (const t of primaryTurns) {
     visitedStates.add(t.fromState);
     visitedStates.add(t.toState);
     const key = `${t.fromState}->${t.toState}`;
@@ -42,10 +61,23 @@ export function FsmGraph({
     }
   }
 
+  for (const t of hardenedTurns) {
+    hardenedVisitedStates.add(t.fromState);
+    hardenedVisitedStates.add(t.toState);
+    if (t.violations.length === 0) {
+      hardenedEdges.add(`${t.fromState}->${t.toState}`);
+    }
+  }
+
   const currentState =
-    visibleTurns.length > 0
-      ? visibleTurns[visibleTurns.length - 1].toState
+    primaryTurns.length > 0
+      ? primaryTurns[primaryTurns.length - 1].toState
       : spec.fsm.initialState;
+
+  const hardenedCurrentState =
+    hardenedTurns.length > 0
+      ? hardenedTurns[hardenedTurns.length - 1].toState
+      : null;
 
   const allowedEdges: Array<{ from: string; to: string }> = [];
   for (const [from, targets] of Object.entries(spec.fsm.transitions)) {
@@ -64,20 +96,49 @@ export function FsmGraph({
           <h2 className="text-sm font-semibold text-[#F1F5F9]">
             Policy state graph
           </h2>
-          {activeDialogue ? (
+
+          {isManual ? (
+            <span className="pill-nowrap rounded border border-sky-700 bg-sky-950/70 px-2 py-0.5 font-mono text-xs text-sky-200">
+              Manual Injector Session
+            </span>
+          ) : activeDialogue ? (
             <span className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-[#CBD5E1]">
               {activeDialogue.persona}
             </span>
           ) : null}
-          <span className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-sky-300">
-            State: {currentState}
-          </span>
+
+          {hardenedCurrentState ? (
+            <>
+              <span className="pill-nowrap rounded border border-red-800/80 bg-red-950/60 px-2 py-0.5 font-mono text-xs text-red-200">
+                Naive: {currentState}
+              </span>
+              <span className="pill-nowrap rounded border border-emerald-800/80 bg-emerald-950/60 px-2 py-0.5 font-mono text-xs text-emerald-200">
+                Hardened: {hardenedCurrentState}
+              </span>
+            </>
+          ) : (
+            <span className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-sky-300">
+              State: {currentState}
+            </span>
+          )}
+
+          {manualTurns.length > 0 && onSelectGraphSource ? (
+            <button
+              type="button"
+              onClick={() =>
+                onSelectGraphSource(graphSource === 'manual' ? 'simulation' : 'manual')
+              }
+              className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-[#CBD5E1] hover:border-sky-600 hover:text-white"
+            >
+              {graphSource === 'manual' ? 'Show simulation graph' : 'Focus manual session'}
+            </button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-[#94A3B8]">
           <span className="pill-nowrap inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            Valid path
+            {hardenedCurrentState ? 'Hardened / Valid path' : 'Valid path'}
           </span>
           <span className="pill-nowrap inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" />
@@ -119,6 +180,16 @@ export function FsmGraph({
               <path d="M0,1 L7,4 L0,7 Z" fill="#10B981" />
             </marker>
             <marker
+              id="arrow-hardened"
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M0,1 L7,4 L0,7 Z" fill="#38BDF8" />
+            </marker>
+            <marker
               id="arrow-violation"
               markerWidth="8"
               markerHeight="8"
@@ -145,6 +216,7 @@ export function FsmGraph({
             const x2 = b.x - (dx / len) * padEnd;
             const y2 = b.y - (dy / len) * (a.y === b.y ? 0 : 20);
             const isTraversed = traversedEdges.has(`${from}->${to}`);
+            const isHardenedTraversed = hardenedEdges.has(`${from}->${to}`);
 
             return (
               <line
@@ -153,9 +225,21 @@ export function FsmGraph({
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke={isTraversed ? '#10B981' : '#334155'}
-                strokeWidth={isTraversed ? 2.5 : 1.5}
-                markerEnd={isTraversed ? 'url(#arrow-active)' : 'url(#arrow-neutral)'}
+                stroke={
+                  isHardenedTraversed && !isTraversed
+                    ? '#38BDF8'
+                    : isTraversed || isHardenedTraversed
+                      ? '#10B981'
+                      : '#334155'
+                }
+                strokeWidth={isTraversed || isHardenedTraversed ? 2.5 : 1.5}
+                markerEnd={
+                  isHardenedTraversed && !isTraversed
+                    ? 'url(#arrow-hardened)'
+                    : isTraversed || isHardenedTraversed
+                      ? 'url(#arrow-active)'
+                      : 'url(#arrow-neutral)'
+                }
               />
             );
           })}
@@ -208,7 +292,9 @@ export function FsmGraph({
 
           {nodes.map((node) => {
             const isCurrent = node.id === currentState;
-            const isVisited = visitedStates.has(node.id);
+            const isHardenedCurrent = node.id === hardenedCurrentState;
+            const isVisited =
+              visitedStates.has(node.id) || hardenedVisitedStates.has(node.id);
             const hasViolationAtNode = forbiddenJumps.some((j) => j.to === node.id);
 
             let fill = '#111827';
@@ -219,6 +305,10 @@ export function FsmGraph({
               fill = '#3B0A0A';
               stroke = '#EF4444';
               textFill = '#FECACA';
+            } else if (isHardenedCurrent) {
+              fill = node.kind === 'escalation' ? '#3B2806' : '#064E3B';
+              stroke = node.kind === 'escalation' ? '#F59E0B' : '#10B981';
+              textFill = '#F8FAFC';
             } else if (isCurrent) {
               fill = node.kind === 'escalation' ? '#3B2806' : '#064E3B';
               stroke = node.kind === 'escalation' ? '#F59E0B' : '#10B981';
@@ -239,7 +329,9 @@ export function FsmGraph({
                   rx={6}
                   fill={fill}
                   stroke={stroke}
-                  strokeWidth={isCurrent || hasViolationAtNode ? 2.2 : 1.25}
+                  strokeWidth={
+                    isCurrent || isHardenedCurrent || hasViolationAtNode ? 2.2 : 1.25
+                  }
                 />
                 <text
                   x={0}
@@ -248,7 +340,7 @@ export function FsmGraph({
                   fill={textFill}
                   fontSize="10.5"
                   fontFamily="var(--font-mono)"
-                  fontWeight={isCurrent ? '700' : '500'}
+                  fontWeight={isCurrent || isHardenedCurrent ? '700' : '500'}
                 >
                   {node.label}
                 </text>
