@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle-clip">
+      <rect x="24" y="24" width="976" height="976" rx="220" />
+    </clipPath>
+
+    <linearGradient id="cyan-optic" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f5ff" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+
+    <linearGradient id="obsidian-base" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0b0f19" />
+    </linearGradient>
+
+    <filter id="subtle-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.12" />
+    </filter>
+  </defs>
+
+  <!-- Luxury White Squircle Container -->
+  <rect x="24" y="24" width="976" height="976" rx="220" fill="#ffffff" stroke="#e2e8f0" stroke-width="6" />
+
+  <g clip-path="url(#squircle-clip)">
+    <g transform="translate(512, 512)" filter="url(#subtle-shadow)">
+
+      <!-- Hexagonal Architectural Gateway -->
+      <polygon
+        points="0,-390 338,-195 338,195 0,390 -338,195 -338,-195"
+        fill="none"
+        stroke="#0f172a"
+        stroke-width="40"
+        stroke-linejoin="round"
+      />
+
+      <polygon
+        points="0,-355 307,-177 307,177 0,355 -307,177 -307,-177"
+        fill="none"
+        stroke="#00f5ff"
+        stroke-width="4"
+        opacity="0.4"
+        stroke-dasharray="16, 12"
+      />
+
+      <!-- Armored Adversarial Fox Mascot (Contained inside Hex Gateway, 82% width) -->
+      <!-- 1. 100% Watertight Solid Base Silhouette (Zero-Leak Rule) -->
+      <path
+        d="M 0,-182
+           L 76,-154
+           L 172,-242
+           L 198,-104
+           L 254,-18
+           L 202,74
+           L 134,136
+           L 178,242
+           L 0,312
+           L -178,242
+           L -134,136
+           L -202,74
+           L -254,-18
+           L -198,-104
+           L -172,-242
+           L -76,-154 Z"
+        fill="url(#obsidian-base)"
+      />
+
+      <!-- 2. Chest Armor & Collar Plates -->
+      <polygon points="0,190 134,136 178,242 0,312" fill="#0f172a" />
+      <polygon points="0,190 -134,136 -178,242 0,312" fill="#1e293b" />
+      <polygon points="0,204 92,172 0,290 -92,172" fill="#334155" />
+      <polygon points="0,222 44,204 0,264 -44,204" fill="url(#cyan-optic)" />
+
+      <!-- 3. Tall Alert Fox Ears (Framed cleanly inside the dashed hex border) -->
+      <!-- Left Ear -->
+      <polygon points="-76,-154 -172,-242 -198,-104 -138,-74" fill="#0f172a" />
+      <polygon points="-98,-140 -160,-214 -176,-114 -132,-92" fill="#334155" />
+      <polygon points="-116,-130 -154,-188 -164,-120" fill="#64748b" />
+      <!-- Right Ear -->
+      <polygon points="76,-154 172,-242 198,-104 138,-74" fill="#1e293b" />
+      <polygon points="98,-140 160,-214 176,-114 132,-92" fill="#475569" />
+      <polygon points="116,-130 154,-188 164,-120" fill="#94a3b8" />
+
+      <!-- 4. Cranial Crown & Forehead Facets -->
+      <polygon points="0,-182 76,-154 138,-74 0,-42" fill="#1e293b" />
+      <polygon points="0,-182 -76,-154 -138,-74 0,-42" fill="#334155" />
+      <polygon points="0,-168 50,-122 0,-52 -50,-122" fill="#475569" />
+      <polygon points="0,-144 20,-102 0,-64 -20,-102" fill="#0f172a" />
+
+      <!-- 5. Wide Zygomatic Cheekbones & Lateral Cheek Ruffs -->
+      <!-- Left Cheek -->
+      <polygon points="-138,-74 -198,-104 -254,-18 -148,-6" fill="#1e293b" />
+      <polygon points="-148,-6 -254,-18 -202,74 -114,56" fill="#475569" />
+      <polygon points="-114,56 -202,74 -134,136 -66,118" fill="#94a3b8" />
+      <!-- Right Cheek -->
+      <polygon points="138,-74 198,-104 254,-18 148,-6" fill="#0f172a" />
+      <polygon points="148,-6 254,-18 202,74 114,56" fill="#334155" />
+      <polygon points="114,56 202,74 134,136 66,118" fill="#64748b" />
+
+      <!-- 6. Symmetric Brow Ridges & Predatory Almond Eye Sockets -->
+      <!-- Left Brow & Socket -->
+      <polygon points="-138,-74 0,-42 -36,12 -142,-16" fill="#1e293b" />
+      <polygon points="-126,-30 -44,-8 -54,16 -118,4" fill="#0b0f19" />
+      <!-- Right Brow & Socket -->
+      <polygon points="138,-74 0,-42 36,12 142,-16" fill="#0f172a" />
+      <polygon points="126,-30 44,-8 54,16 118,4" fill="#0b0f19" />
+
+      <!-- 7. Predatory Slanted Almond Eyes (Electric Cyan + Vertical Slit Pupils) -->
+      <!-- Left Eye -->
+      <polygon points="-120,-26 -52,-6 -62,12 -112,2" fill="url(#cyan-optic)" />
+      <polygon points="-90,-17 -82,-15 -85,8 -93,6" fill="#0b0f19" />
+      <!-- Right Eye -->
+      <polygon points="120,-26 52,-6 62,12 112,2" fill="url(#cyan-optic)" />
+      <polygon points="90,-17 82,-15 85,8 93,6" fill="#0b0f19" />
+
+      <!-- 8. Nasal Bridge & Tapered Fox Muzzle -->
+      <polygon points="0,-42 36,12 24,92 0,98" fill="#1e293b" />
+      <polygon points="0,-42 -36,12 -24,92 0,98" fill="#334155" />
+      <!-- Lateral Titanium Muzzle Pads -->
+      <polygon points="-36,12 -114,56 -66,118 -24,92" fill="#94a3b8" />
+      <polygon points="36,12 114,56 66,118 24,92" fill="#64748b" />
+      <polygon points="-66,118 -134,136 0,190 -24,126" fill="#cbd5e1" />
+      <polygon points="66,118 134,136 0,190 24,126" fill="#94a3b8" />
+
+      <!-- Clean Obsidian Fox Nose & Lower Chin -->
+      <polygon points="-24,92 24,92 14,118 -14,118" fill="#0b0f19" />
+      <polygon points="-14,96 14,96 0,104" fill="#334155" />
+      <polygon points="-24,126 24,126 0,190" fill="#cbd5e1" />
+      <polygon points="0,126 24,126 0,190" fill="#94a3b8" />
+
+    </g>
+  </g>
+</svg>

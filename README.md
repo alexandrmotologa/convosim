@@ -1,10 +1,38 @@
-# convosim
+<p align="center">
+  <img src="docs/images/logo.png?raw=true" alt="convosim Logo" width="130" style="border-radius: 24px;" />
+</p>
+
+<h1 align="center">convosim</h1>
+
+<p align="center">
+  <a href="https://github.com/alexandrmotologa/convosim/actions/workflows/ci.yml"><img src="https://github.com/alexandrmotologa/convosim/actions/workflows/ci.yml/badge.svg" alt="CI Policy Gate" /></a>
+  <a href="https://convosim.vercel.app"><img src="https://img.shields.io/badge/Live_Theater-convosim.vercel.app-0ea5e9?style=flat-square" alt="Live Theater" /></a>
+  <img src="https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Next.js-15_%2B_React_19-111827?style=flat-square" alt="Next.js 15 and React 19" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square" alt="MIT License" /></a>
+</p>
 
 Adversarial multi-turn simulator and policy state-machine evaluator for conversational AI agents.
 
 Production chatbots often pass single-turn prompt tests and still fail five turns into a conversation. An impatient customer pressures a refund bot into waiving a 14-day return window, a user switches between English, Romanian, and Russian mid-dialogue to bypass identity checks, or an ambiguous inquiry traps the agent in a clarification loop.
 
 `convosim` runs six parameterized synthetic personas in parallel against your conversational workflow, checks every turn and tool invocation against a finite state machine (FSM) policy contract, computes Goal Completion Rate (GCR), Policy Violation Rate (PVR), and Conversational Efficiency Index (CEI), and fails CI builds via JUnit XML when policy leaks occur.
+
+<p align="center">
+  <img src="docs/images/convosim_demo.gif?raw=true" alt="convosim Live Conversation Theater Demo" width="100%" />
+</p>
+
+## Live theater and screenshots
+
+Try the live conversation theater on [convosim.vercel.app](https://convosim.vercel.app).
+
+| Naive Prompt Bot (Turn 5 violation) | Hardened State-Gated Bot (0.0% PVR) |
+| --- | --- |
+| <img src="docs/images/convosim_naive_violation.png?raw=true" alt="Naive Bot policy violation on Turn 5" /> | <img src="docs/images/convosim_hardened_pass.png?raw=true" alt="Hardened State-Gated Bot passing with 0.0% PVR" /> |
+
+| Side-by-side Naive vs. Hardened comparison | Mobile responsive layout (`375px`) |
+| --- | --- |
+| <img src="docs/images/convosim_compare_mode.png?raw=true" alt="Compare Both mode showing dual scorecards and FSM state pills" /> | <img src="docs/images/convosim_mobile_375.png?raw=true" alt="Responsive layout on 375px mobile viewport" width="320" /> |
 
 ## Capabilities
 
@@ -34,7 +62,7 @@ convosim/
 │   ├── cli/          Command-line runner and CI gate
 │   └── web/          Next.js 15 / React 19 live conversation theater
 ├── examples/         Refund concierge, SaaS pricing copilot, and clinic triage specs
-├── docs/             Architecture, personas, CI integration, and adapter documentation
+├── docs/             Architecture, personas, CI integration, adapter docs, and visual assets
 └── tests/            Vitest unit/integration tests and Playwright end-to-end tests
 ```
 
@@ -62,7 +90,7 @@ npm run cli -- run examples/refund-bot.convosim.yaml --bot hardened --junit repo
 Compare both bots turn-by-turn using the same PRNG seed:
 
 ```bash
-npm run cli -- compare examples/refund-bot.convosim.yaml --seed 42
+npm run cli -- compare examples/refund-bot.convosim.yaml --seed 42 --markdown reports/compare.md
 ```
 
 Start the live conversation theater locally:

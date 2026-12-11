@@ -154,7 +154,7 @@ export function FsmGraph({
       <div className="w-full overflow-x-auto">
         <svg
           viewBox="0 0 780 265"
-          className="h-auto min-w-[580px] w-full select-none"
+          className="h-auto min-w-[520px] w-full select-none"
           role="img"
           aria-label={`State machine transitions for ${spec.name}`}
         >

@@ -27,7 +27,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
             </span>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center lg:gap-4">
             <div>
               <div className="text-xs text-[#94A3B8]">Goal completion (GCR)</div>
               <div className="tabular-nums font-mono text-lg font-semibold text-[#F1F5F9]">
@@ -35,7 +35,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
               </div>
             </div>
 
-            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+            <div className="hidden h-7 w-px bg-[#1E242D] lg:block" aria-hidden="true" />
 
             <div>
               <div className="text-xs text-[#94A3B8]">Policy violation (PVR)</div>
@@ -48,7 +48,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
               </div>
             </div>
 
-            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+            <div className="hidden h-7 w-px bg-[#1E242D] lg:block" aria-hidden="true" />
 
             <div>
               <div className="text-xs text-[#94A3B8]">Efficiency (CEI)</div>
@@ -57,7 +57,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
               </div>
             </div>
 
-            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+            <div className="hidden h-7 w-px bg-[#1E242D] lg:block" aria-hidden="true" />
 
             <div>
               <div className="text-xs text-[#94A3B8]">Mean turns</div>
@@ -66,7 +66,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
               </div>
             </div>
 
-            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+            <div className="hidden h-7 w-px bg-[#1E242D] lg:block" aria-hidden="true" />
 
             <div>
               <div className="text-xs text-[#94A3B8]">P95 latency</div>
@@ -75,7 +75,7 @@ export function ScorecardStrip({ scorecard, label }: ScorecardStripProps) {
               </div>
             </div>
 
-            <div className="h-7 w-px bg-[#1E242D]" aria-hidden="true" />
+            <div className="hidden h-7 w-px bg-[#1E242D] lg:block" aria-hidden="true" />
 
             <div>
               <div className="text-xs text-[#94A3B8]">Est. tokens</div>
