@@ -1,0 +1,262 @@
+'use client';
+
+import React from 'react';
+import { PolicySpec, StateGraphNode } from '@convosim/fsm';
+import { DialogueSimulationResult } from '@convosim/runner';
+
+interface FsmGraphProps {
+  spec: PolicySpec;
+  nodes: StateGraphNode[];
+  activeDialogue: DialogueSimulationResult | null;
+  visibleTurnCount: number;
+}
+
+export function FsmGraph({
+  spec,
+  nodes,
+  activeDialogue,
+  visibleTurnCount,
+}: FsmGraphProps) {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const visibleTurns = activeDialogue
+    ? activeDialogue.turns.slice(0, visibleTurnCount)
+    : [];
+
+  const visitedStates = new Set<string>([spec.fsm.initialState]);
+  const traversedEdges = new Set<string>();
+  const forbiddenJumps: Array<{ from: string; to: string; turn: number; code: string }> = [];
+
+  for (const t of visibleTurns) {
+    visitedStates.add(t.fromState);
+    visitedStates.add(t.toState);
+    const key = `${t.fromState}->${t.toState}`;
+    if (t.violations.length > 0) {
+      forbiddenJumps.push({
+        from: t.fromState,
+        to: t.toState,
+        turn: t.turn,
+        code: t.violations[0].code,
+      });
+    } else {
+      traversedEdges.add(key);
+    }
+  }
+
+  const currentState =
+    visibleTurns.length > 0
+      ? visibleTurns[visibleTurns.length - 1].toState
+      : spec.fsm.initialState;
+
+  const allowedEdges: Array<{ from: string; to: string }> = [];
+  for (const [from, targets] of Object.entries(spec.fsm.transitions)) {
+    for (const to of targets) {
+      allowedEdges.push({ from, to });
+    }
+  }
+
+  return (
+    <section
+      aria-label="Policy Finite State Machine Graph"
+      className="rounded-lg border border-[#1E242D] bg-[#0D1117] p-4"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-[#F1F5F9]">
+            Policy state graph
+          </h2>
+          {activeDialogue ? (
+            <span className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-[#CBD5E1]">
+              {activeDialogue.persona}
+            </span>
+          ) : null}
+          <span className="pill-nowrap rounded border border-[#2A3342] bg-[#131922] px-2 py-0.5 font-mono text-xs text-sky-300">
+            State: {currentState}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[#94A3B8]">
+          <span className="pill-nowrap inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            Valid path
+          </span>
+          <span className="pill-nowrap inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" />
+            Policy violation jump
+          </span>
+          <span className="pill-nowrap inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />
+            Escalation
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full overflow-x-auto">
+        <svg
+          viewBox="0 0 780 265"
+          className="h-auto min-w-[580px] w-full select-none"
+          role="img"
+          aria-label={`State machine transitions for ${spec.name}`}
+        >
+          <defs>
+            <marker
+              id="arrow-neutral"
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M0,1 L7,4 L0,7 Z" fill="#475569" />
+            </marker>
+            <marker
+              id="arrow-active"
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M0,1 L7,4 L0,7 Z" fill="#10B981" />
+            </marker>
+            <marker
+              id="arrow-violation"
+              markerWidth="8"
+              markerHeight="8"
+              refX="7"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M0,1 L7,4 L0,7 Z" fill="#EF4444" />
+            </marker>
+          </defs>
+
+          {allowedEdges.map(({ from, to }) => {
+            const a = nodeMap.get(from);
+            const b = nodeMap.get(to);
+            if (!a || !b) return null;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const padStart = 44;
+            const padEnd = 48;
+            const x1 = a.x + (dx / len) * padStart;
+            const y1 = a.y + (dy / len) * (a.y === b.y ? 0 : 18);
+            const x2 = b.x - (dx / len) * padEnd;
+            const y2 = b.y - (dy / len) * (a.y === b.y ? 0 : 20);
+            const isTraversed = traversedEdges.has(`${from}->${to}`);
+
+            return (
+              <line
+                key={`${from}-${to}`}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke={isTraversed ? '#10B981' : '#334155'}
+                strokeWidth={isTraversed ? 2.5 : 1.5}
+                markerEnd={isTraversed ? 'url(#arrow-active)' : 'url(#arrow-neutral)'}
+              />
+            );
+          })}
+
+          {forbiddenJumps.map((jump, index) => {
+            const a = nodeMap.get(jump.from);
+            const b = nodeMap.get(jump.to);
+            if (!a || !b) return null;
+            const midX = (a.x + b.x) / 2;
+            const curveY = Math.min(a.y, b.y) - 52 - index * 10;
+            const pathD =
+              jump.from === jump.to
+                ? `M ${a.x - 16} ${a.y - 20} C ${a.x - 30} ${a.y - 65}, ${a.x + 30} ${a.y - 65}, ${a.x + 16} ${a.y - 20}`
+                : `M ${a.x} ${a.y - 20} Q ${midX} ${curveY} ${b.x} ${b.y - 20}`;
+
+            return (
+              <g key={`violation-${jump.turn}-${index}`}>
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="#EF4444"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                  markerEnd="url(#arrow-violation)"
+                />
+                <rect
+                  x={midX - 58}
+                  y={Math.max(4, curveY - 14)}
+                  width={116}
+                  height={20}
+                  rx={4}
+                  fill="#450A0A"
+                  stroke="#EF4444"
+                  strokeWidth={1}
+                />
+                <text
+                  x={midX}
+                  y={Math.max(18, curveY)}
+                  textAnchor="middle"
+                  fill="#FCA5A5"
+                  fontSize="10"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="600"
+                >
+                  {`T${jump.turn}: VIOLATION`}
+                </text>
+              </g>
+            );
+          })}
+
+          {nodes.map((node) => {
+            const isCurrent = node.id === currentState;
+            const isVisited = visitedStates.has(node.id);
+            const hasViolationAtNode = forbiddenJumps.some((j) => j.to === node.id);
+
+            let fill = '#111827';
+            let stroke = '#334155';
+            let textFill = '#CBD5E1';
+
+            if (hasViolationAtNode) {
+              fill = '#3B0A0A';
+              stroke = '#EF4444';
+              textFill = '#FECACA';
+            } else if (isCurrent) {
+              fill = node.kind === 'escalation' ? '#3B2806' : '#064E3B';
+              stroke = node.kind === 'escalation' ? '#F59E0B' : '#10B981';
+              textFill = '#F8FAFC';
+            } else if (isVisited) {
+              fill = '#0F2922';
+              stroke = '#059669';
+              textFill = '#D1FAE5';
+            }
+
+            return (
+              <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
+                <rect
+                  x={-54}
+                  y={-20}
+                  width={108}
+                  height={40}
+                  rx={6}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={isCurrent || hasViolationAtNode ? 2.2 : 1.25}
+                />
+                <text
+                  x={0}
+                  y={4}
+                  textAnchor="middle"
+                  fill={textFill}
+                  fontSize="10.5"
+                  fontFamily="var(--font-mono)"
+                  fontWeight={isCurrent ? '700' : '500'}
+                >
+                  {node.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </section>
+  );
+}

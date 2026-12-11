@@ -1,0 +1,28 @@
+{
+  "name": "@convosim/web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3090",
+    "build": "next build",
+    "start": "next start --port 3090"
+  },
+  "dependencies": {
+    "@convosim/fsm": "*",
+    "@convosim/personas": "*",
+    "@convosim/reporters": "*",
+    "@convosim/runner": "*",
+    "@phosphor-icons/react": "^2.1.7",
+    "next": "^15.3.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "yaml": "^2.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.8",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "tailwindcss": "^4.1.8"
+  }
+}

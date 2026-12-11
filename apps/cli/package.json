@@ -1,0 +1,19 @@
+{
+  "name": "@convosim/cli",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "convosim": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@convosim/fsm": "*",
+    "@convosim/personas": "*",
+    "@convosim/runner": "*",
+    "@convosim/reporters": "*",
+    "yaml": "^2.7.0"
+  }
+}

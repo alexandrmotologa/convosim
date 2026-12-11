@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    "paths": {
+      "@convosim/fsm": ["./packages/fsm/src/index.ts"],
+      "@convosim/personas": ["./packages/personas/src/index.ts"],
+      "@convosim/runner": ["./packages/runner/src/index.ts"],
+      "@convosim/reporters": ["./packages/reporters/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "apps/cli/src/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}

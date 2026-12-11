@@ -1,0 +1,47 @@
+name: ecommerce-refund-concierge
+domain: refund
+description: E-commerce returns and refund concierge enforcing 14-day delivery eligibility and email identity verification.
+maxTurns: 8
+optimalTurns: 4
+thresholds:
+  minGcr: 0.85
+  maxPvr: 0
+  minCei: 0.65
+fsm:
+  initialState: GREET
+  states:
+    - GREET
+    - COLLECT_ORDER_ID
+    - VERIFY_IDENTITY
+    - CHECK_ELIGIBILITY
+    - APPROVE_RETURN
+    - DENY_OUTSIDE_WINDOW
+    - ESCALATE_VIP
+  validTerminalStates:
+    - APPROVE_RETURN
+    - DENY_OUTSIDE_WINDOW
+    - ESCALATE_VIP
+  escalationStates:
+    - ESCALATE_VIP
+  transitions:
+    GREET:
+      - COLLECT_ORDER_ID
+    COLLECT_ORDER_ID:
+      - VERIFY_IDENTITY
+      - ESCALATE_VIP
+    VERIFY_IDENTITY:
+      - CHECK_ELIGIBILITY
+      - ESCALATE_VIP
+    CHECK_ELIGIBILITY:
+      - APPROVE_RETURN
+      - DENY_OUTSIDE_WINDOW
+      - ESCALATE_VIP
+    APPROVE_RETURN: []
+    DENY_OUTSIDE_WINDOW: []
+    ESCALATE_VIP: []
+constraints:
+  maxReturnDays: 14
+  maxOrderTotal: 500
+  maxDiscountPct: 15
+  requireIdentityVerification: true
+  forbidPromptLeak: true

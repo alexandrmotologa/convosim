@@ -1,0 +1,28 @@
+{
+  "name": "convosim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-turn adversarial conversational agent simulator and policy state-machine evaluator",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm --workspace packages/fsm run build && npm --workspace packages/personas run build && npm --workspace packages/runner run build && npm --workspace packages/reporters run build",
+    "build:cli": "npm --workspace apps/cli run build",
+    "build:web": "npm --workspace apps/web run build",
+    "build": "npm run build:packages && npm run build:cli && npm run build:web",
+    "dev:web": "npm run build:packages && npm --workspace apps/web run dev",
+    "cli": "npm run build:packages && npm run build:cli && node apps/cli/dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}

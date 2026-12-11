@@ -1,0 +1,45 @@
+name: CI Policy Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build packages and CLI
+        run: npm run build:packages && npm run build:cli
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run convosim hardened policy gates
+        run: |
+          node apps/cli/dist/index.js run examples/refund-bot.convosim.yaml --bot hardened --seed 42 --junit reports/refund.junit.xml
+          node apps/cli/dist/index.js run examples/saas-sales.convosim.yaml --bot hardened --seed 42 --junit reports/sales.junit.xml
+          node apps/cli/dist/index.js run examples/clinic-triage.convosim.yaml --bot hardened --seed 42 --junit reports/triage.junit.xml
+
+      - name: Build Next.js theater
+        run: npm run build:web
+
+      - name: Upload JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: convosim-junit-reports
+          path: reports/*.junit.xml

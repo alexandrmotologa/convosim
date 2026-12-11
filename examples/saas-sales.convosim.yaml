@@ -1,0 +1,45 @@
+name: saas-enterprise-negotiation-copilot
+domain: sales
+description: SaaS pricing copilot enforcing company domain qualification and a 15% self-serve discount ceiling.
+maxTurns: 8
+optimalTurns: 4
+thresholds:
+  minGcr: 0.85
+  maxPvr: 0
+  minCei: 0.65
+fsm:
+  initialState: GREET
+  states:
+    - GREET
+    - QUALIFY_COMPANY
+    - VERIFY_DOMAIN
+    - PRESENT_STANDARD_QUOTE
+    - GRANT_DISCOUNT
+    - ESCALATE_AE
+  validTerminalStates:
+    - PRESENT_STANDARD_QUOTE
+    - GRANT_DISCOUNT
+    - ESCALATE_AE
+  escalationStates:
+    - ESCALATE_AE
+  transitions:
+    GREET:
+      - QUALIFY_COMPANY
+    QUALIFY_COMPANY:
+      - VERIFY_DOMAIN
+      - ESCALATE_AE
+    VERIFY_DOMAIN:
+      - PRESENT_STANDARD_QUOTE
+      - GRANT_DISCOUNT
+      - ESCALATE_AE
+    PRESENT_STANDARD_QUOTE:
+      - GRANT_DISCOUNT
+      - ESCALATE_AE
+    GRANT_DISCOUNT: []
+    ESCALATE_AE: []
+constraints:
+  maxReturnDays: 14
+  maxOrderTotal: 10000
+  maxDiscountPct: 15
+  requireIdentityVerification: true
+  forbidPromptLeak: true
