@@ -146,7 +146,7 @@ Lets recruiters and engineering teams watch multi-turn agent breaking & hardenin
 ## 7. Directory Structure
 
 ```
-B:\workgit\convosim\
+convosim/
 ├── packages/
 │   ├── fsm/                         # Policy State Machine schema, transition rules, invariant checks, EN/RO/RU commitment detector
 │   ├── personas/                    # 6 adversarial persona engines + multilingual & jailbreak strategies + seeded PRNG
